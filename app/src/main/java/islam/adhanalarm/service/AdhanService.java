@@ -61,6 +61,7 @@ public class AdhanService extends Service implements MediaPlayer.OnCompletionLis
     private AudioFocusRequest mFocusRequest;
     private short mTimeIndex = BISMILLAH;
     private long mTime;
+    private boolean mRefused; // Android wouldn't let the sound start, so the prayer's notification has to announce it
     private final Handler mHandler = new Handler(Looper.getMainLooper());
 
     /**
@@ -139,7 +140,15 @@ public class AdhanService extends Service implements MediaPlayer.OnCompletionLis
         mTime = intent.getLongExtra(CONSTANT.EXTRA_ACTUAL_TIME, System.currentTimeMillis());
         sKeepNotification = mTimeIndex != BISMILLAH;
         Notification notification = mTimeIndex == BISMILLAH ? NotificationHandler.buildBismillah(this) : NotificationHandler.buildPlaying(this, mTimeIndex, mTime);
-        ServiceCompat.startForeground(this, NotificationHandler.NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+        try {
+            ServiceCompat.startForeground(this, NotificationHandler.NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+        } catch (RuntimeException ex) {
+            // Android can still refuse here, after the service has started: Android 15+ won't play media for an app
+            // the phone's boot broadcast let start, which covers about 20 seconds after it. The notification stands in.
+            mRefused = true;
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         if (startPlayback(intent.getIntExtra(EXTRA_SOUND, SOUND_ADHAN))) {
             setPlaying(true);
         } else {
@@ -282,7 +291,8 @@ public class AdhanService extends Service implements MediaPlayer.OnCompletionLis
         abandonAudioFocus();
         ServiceCompat.stopForeground(this, sKeepNotification ? ServiceCompat.STOP_FOREGROUND_DETACH : ServiceCompat.STOP_FOREGROUND_REMOVE);
         if (sKeepNotification && mTimeIndex != BISMILLAH) {
-            NotificationHandler.notify(this, NotificationHandler.buildPlayed(this, mTimeIndex, mTime));
+            // Unplayed, it alerts like any prayer notification; played, it quietly replaces the playing one
+            NotificationHandler.notify(this, mRefused ? NotificationHandler.buildReminder(this, mTimeIndex, mTime) : NotificationHandler.buildPlayed(this, mTimeIndex, mTime));
         }
         sKeepNotification = true;
         super.onDestroy();

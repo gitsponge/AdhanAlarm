@@ -33,6 +33,11 @@ Debug builds can also draw the Prayer dial widget at any sizes, in dp, into the 
   adb shell am broadcast -a islam.adhanalarm.debug.DIAL_SNAPSHOT -n islam.adhanalarm.dev/islam.adhanalarm.widget.DialSnapshotReceiver --es sizes 164x191,246x287,328x382 --es time 16:40
   adb exec-out run-as islam.adhanalarm.dev cat files/dial/164x191.png > dial.png
 
+Debug builds can also connect to the Android Auto service the way Android Auto does and log what the car would list:
+
+  adb shell am broadcast -a islam.adhanalarm.debug.BROWSE_AUTO -n islam.adhanalarm.dev/islam.adhanalarm.debug.AutoBrowseReceiver
+  adb logcat -d -s AdhanAlarm
+
 What's new in 4.2
 
 - The Prayer dial full screen, with the time, the next prayer and the date, for a phone on a stand, a tablet or a Chromebook. It opens from the next prayer's card on Today, from the Prayer dial widget, or from a long press on the app's icon, and Back always returns to Today. A tap brings up the phone's bars and a back arrow for a few seconds. The screen stays on only while it charges, and from the middle of the night until Fajr it dims right down; a tap brings it back up for a minute. It's also a screen saver, chosen under Screen saver in the phone's display settings.

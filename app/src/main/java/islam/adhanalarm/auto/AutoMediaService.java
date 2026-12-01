@@ -89,12 +89,19 @@ public class AutoMediaService extends MediaLibraryService {
         mHandler.postDelayed(mTick, 60000 - System.currentTimeMillis() % 60000 + 250);
     }
 
-    @Nullable
+    /**
+     * Android Auto and the assistant connect as older media browsers, which Media3 can only name here as
+     * "android.media.session.MediaController", so who they are is checked once they connect and ask for the list
+     */
+    @NonNull
     @Override
     public MediaLibrarySession onGetSession(@NonNull MediaSession.ControllerInfo controller) {
-        boolean allowed = controller.getUid() == Process.myUid() || controller.getUid() == Process.SYSTEM_UID
-                || CALLERS.contains(controller.getPackageName());
-        return allowed ? mSession : null;
+        return mSession;
+    }
+
+    /** The car, the assistant, the phone's own media controls and the app itself */
+    private static boolean mayLookIn(MediaSession.ControllerInfo controller) {
+        return controller.getUid() == Process.myUid() || controller.getUid() == Process.SYSTEM_UID || CALLERS.contains(controller.getPackageName());
     }
 
     @Override
@@ -117,7 +124,20 @@ public class AutoMediaService extends MediaLibraryService {
 
         @NonNull
         @Override
+        public MediaSession.ConnectionResult onConnect(@NonNull MediaSession session, @NonNull MediaSession.ControllerInfo controller) {
+            // Android's own controllers, such as a Bluetooth car's buttons, can't always be named, so they may still play
+            // and pause, as before; the list itself is only shown to those named above
+            boolean legacy = controller.getControllerVersion() == MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION;
+            return legacy || mayLookIn(controller) ? MediaLibrarySession.Callback.super.onConnect(session, controller) : MediaSession.ConnectionResult.reject();
+        }
+
+        @NonNull
+        @Override
         public ListenableFuture<LibraryResult<MediaItem>> onGetLibraryRoot(@NonNull MediaLibrarySession session, @NonNull MediaSession.ControllerInfo browser, @Nullable LibraryParams params) {
+            if (!mayLookIn(browser) || (params != null && params.isRecent)) {
+                // Turned away, or the phone asking after a restart what it could resume: an adhan isn't something to resume
+                return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED));
+            }
             // Playable items show as a list, which suits names and times
             MediaItem root = new MediaItem.Builder()
                     .setMediaId(ROOT)
@@ -131,6 +151,9 @@ public class AutoMediaService extends MediaLibraryService {
         @Override
         public ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> onGetChildren(@NonNull MediaLibrarySession session, @NonNull MediaSession.ControllerInfo browser,
                                                                                          @NonNull String parentId, int page, int pageSize, @Nullable LibraryParams params) {
+            if (!mayLookIn(browser)) {
+                return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED));
+            }
             if (!ROOT.equals(parentId)) {
                 return Futures.immediateFuture(LibraryResult.ofItemList(ImmutableList.of(), params));
             }
@@ -140,6 +163,9 @@ public class AutoMediaService extends MediaLibraryService {
         @NonNull
         @Override
         public ListenableFuture<LibraryResult<MediaItem>> onGetItem(@NonNull MediaLibrarySession session, @NonNull MediaSession.ControllerInfo browser, @NonNull String mediaId) {
+            if (!mayLookIn(browser)) {
+                return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED));
+            }
             for (MediaItem item : today()) {
                 if (item.mediaId.equals(mediaId)) return Futures.immediateFuture(LibraryResult.ofItem(item, null));
             }

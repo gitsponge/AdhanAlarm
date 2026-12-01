@@ -25,6 +25,7 @@ public class StartNotificationReceiver extends BroadcastReceiver {
 
     private static final int REQUEST_PRAYER = 0, REQUEST_BISMILLAH = 1, REQUEST_BEFORE = 2, REQUEST_NEW_DAY = 3;
     private static final String EXTRA_MINUTES = "minutes";
+    private static final long BISMILLAH_DELAY_MS = 30000;
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -151,12 +152,13 @@ public class StartNotificationReceiver extends BroadcastReceiver {
     }
 
     private static void setBismillahAlarm(Context context) {
-        // Android 15+ won't start media playback straight from the boot broadcast, so play it from a short alarm
+        // Android 15+ won't start media playback from the boot broadcast, which still counts for 20 seconds after it,
+        // so play it from an alarm once that's over
         AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (!AlarmManagerCompat.canScheduleExactAlarms(am)) return;
         Intent intent = new Intent(context, StartNotificationReceiver.class);
         intent.setAction(CONSTANT.ACTION_PLAY_BISMILLAH);
         PendingIntent pendingIntent = PendingIntent.getBroadcast(context, REQUEST_BISMILLAH, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        AlarmManagerCompat.setExactAndAllowWhileIdle(am, AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 5000, pendingIntent);
+        AlarmManagerCompat.setExactAndAllowWhileIdle(am, AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + BISMILLAH_DELAY_MS, pendingIntent);
     }
 }
